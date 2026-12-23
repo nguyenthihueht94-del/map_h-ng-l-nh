@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="vi"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bản đồ Hồng Lĩnh</title>
+<style>
+:root { --an:#d9201a; --cafe:#5b21c9; --mua:#0086c4; --choi:#1f5c2c; --xa:#d6457a; --cty:#12395b }
+* { box-sizing:border-box }
+body { margin:0; background:#fff; color:#12395b; font:15px/1.4 "Segoe UI",Roboto,Arial,sans-serif }
+#map { position:relative; width:min(100%, 900px, calc((100vh - var(--bar, 0px)) * var(--r, 1.8))); margin:0 auto; min-height:200px; overflow:hidden }
+#map img { display:block; width:100%; user-select:none }
+.pin { --w:clamp(13px,1.9vw,20px); position:absolute; width:var(--w); height:calc(var(--w) * 1.9); padding:0; border:0; background:none;
+  transform:translate(-50%,-100%); transform-origin:0 0; cursor:pointer }
+.pin::before { content:""; position:absolute; left:calc(50% - 1px); top:40%; bottom:0; width:2px; background:linear-gradient(90deg,#c9ced3,#6d767e); border-radius:0 0 2px 2px }
+.pin::after { content:""; position:absolute; left:0; top:0; width:var(--w); height:var(--w); border-radius:50%;
+  background:radial-gradient(circle at 33% 28%, #fff 0 9%, color-mix(in srgb, var(--c) 65%, #fff) 24%, var(--c) 60%, color-mix(in srgb, var(--c) 75%, #000) 100%);
+  box-shadow:0 1px 3px #0007 }
+.pin:hover, .pin.on { z-index:2; scale:1.3 }
+.pin.on { scale:1.6 }
+.pin.on::after { outline:3px solid #ffb300 }
+.pin:focus-visible { outline:3px solid #ffb300; outline-offset:2px }
+.edit .pin { cursor:grab; touch-action:none }
+#card { display:flex; gap:18px; max-width:1100px; margin:10px auto; padding:14px; background:#fff; border:1px solid #cfd9e2;
+  border-left:6px solid var(--c); border-radius:4px }
+#card[hidden], #bar[hidden] { display:none }
+#pic { flex:0 0 200px; height:140px; display:grid; place-items:center; background:#eaf1ea; border-radius:4px; overflow:hidden }
+#pic img { width:100%; height:100%; object-fit:cover }
+#pic i { width:40px; height:40px; border-radius:50%; background:radial-gradient(circle at 33% 28%, #fff 0 9%, color-mix(in srgb, var(--c) 65%, #fff) 24%, var(--c) 60%) }
+#info b { font-size:19px }
+#info p { margin:4px 0; max-width:75ch }
+#info a, #info button { display:inline-block; margin:8px 8px 0 0; padding:8px 14px; border:0; border-radius:4px; font:inherit; font-weight:600; text-decoration:none; cursor:pointer }
+#info a { background:var(--c); color:#fff }
+#info button { background:#e6ecf1; color:#12395b }
+#list { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; max-width:1280px; margin:12px auto; padding:0 12px 20px }
+#list section { border-top:5px solid var(--c); background:color-mix(in srgb, var(--c) 8%, #fff) }
+#list h2 { margin:0; padding:8px 12px; font-size:17px; color:var(--c) }
+#list button { display:block; width:100%; padding:8px 12px; border:0; border-top:1px solid #fff; background:none; font:inherit; color:inherit; text-align:left; cursor:pointer }
+#list button:hover { background:#fff }
+#list button:focus-visible { outline:3px solid #ffb300; outline-offset:-3px }
+#list b, #list small { display:block } #list small { font-size:13px }
+#form { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px 16px; max-width:900px; margin:10px auto; padding:14px; background:#fff3c4; border-radius:4px }
+#form[hidden] { display:none }
+#form label { font-weight:600 }
+#form input, #form select { display:block; width:100%; margin-top:3px; padding:8px; border:1px solid #8fa3b3; border-radius:4px; background:#fff; color:#12395b; font:inherit }
+#form div { grid-column:1/-1 }
+#form button { margin-right:8px; padding:9px 16px; border:0; border-radius:4px; background:#12395b; color:#fff; font:inherit; font-weight:600; cursor:pointer }
+#form button[type=button] { background:#fff; color:#12395b }
+#hint { margin:6px 12px; text-align:center; font-size:13px }
+@media (max-width:560px) { #card { flex-direction:column; margin:10px } #pic { flex-basis:auto; height:180px } }
+#bar { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; padding:10px 14px; background:#fff3c4 }
+#bar button, #bar label { padding:8px 14px; border:0; border-radius:4px; background:#12395b; color:#fff; font:inherit; font-weight:600; cursor:pointer }
+</style>
+</head>
+<body>
+<div id="bar" hidden="">
+  <span>Đã sửa. Bấm Tải file đã căn để lưu.</span>
+  <button id="new">Thêm ghim</button>
+  <label>Lấy vị trí ghim từ file cũ<input id="old" type="file" accept=".html" hidden=""></label>
+  <button id="save">Tải file đã căn</button>
+</div>
+<div id="map" class="edit">
+  <img src="map.png" alt="Bản đồ minh họa khu vực Hồng Lĩnh" draggable="false">
+  <div id="pins"></div>
+</div>
+<p id="hint">Bấm vào ghim trên bản đồ để xem ảnh, thông tin và đường đến Google Maps.</p>
+<form id="form" hidden=""></form>
+<div id="card" hidden=""></div>
+<div id="list"></div>
+
+<!-- DANH SÁCH ĐỊA ĐIỂM: mỗi dòng là một ghim. Các dòng cách nhau bằng dấu phẩy, dòng cuối không có dấu phẩy.
+     nhom: an = ăn uống, cafe = cà phê/vui chơi, mua = mua sắm, choi = tham quan, xa = đi xa hơn, cty = công ty
+     mota: mô tả ngắn. anh: tên file ảnh đặt trong thư mục "anh", ví dụ "nurna.jpg"
+     x, y: vị trí ghim tính theo % từ mép trái và mép trên của ảnh -->
+<script type="application/json" id="data">
+[
+{"ten":"HAIVINA Hồng Lĩnh","diachi":"Cụm công nghiệp Nam Hồng, Hồng Lĩnh, Hà Tĩnh","xa":"","nhom":"cty","x":34.6,"y":65.6,"mota":"","anh":""},
+{"ten":"Bánh bèo Tuổi Hồng","diachi":"45 đường 3/2, phường Bắc Hồng","xa":"~4 km","nhom":"an","x":33.3,"y":58.1,"mota":"","anh":"","link":""},
+{"ten":"Dê Hương Sơn","diachi":"Nhà hàng Đồng Mai, số 266 đường Tây Sơn","xa":"~50 km","nhom":"an","x":9.6,"y":92,"mota":"Các món dê, đặc sản của vùng Hương Sơn.","anh":""},
+{"ten":"Hến sông La","diachi":"Thôn Bến Hến, Đức Thọ","xa":"~12 km","nhom":"an","x":25.5,"y":71.2,"mota":"Các món từ hến sông La, đặc sản nổi tiếng của vùng Đức Thọ.","anh":""},
+{"ten":"Hủ tiếu 9 Quỳnh","diachi":"Nam Hồng Lĩnh, Hà Tĩnh","xa":"~2 km","nhom":"an","x":35.3,"y":61.1,"mota":"","anh":""},
+{"ten":"Bưởi Phúc Trạch","diachi":"Hương Khê, Hà Tĩnh","xa":"~65 km","nhom":"an","x":3.5,"y":97.8,"mota":"Giống bưởi đặc sản nổi tiếng của huyện Hương Khê.","anh":""},
+{"ten":"Nurna Coffee","diachi":"21 Suối Tiên, Hồng Lĩnh","xa":"~4 km","nhom":"cafe","x":37.7,"y":55,"mota":"","anh":""},
+{"ten":"The Dua Coffee","diachi":"06A đường 3/2, Hồng Lĩnh","xa":"~3 km","nhom":"cafe","x":38.1,"y":59.4,"mota":"","anh":""},
+{"ten":"Mộc Miên Coffee","diachi":"38 Nguyễn Tuấn Thiện, Hồng Lĩnh","xa":"~3 km","nhom":"cafe","x":34.6,"y":56.8,"mota":"","anh":"","link":""},
+{"ten":"TOKYOLIFE Hồng Lĩnh","diachi":"09 Nguyễn Ái Quốc, Hồng Lĩnh","xa":"~3 km","nhom":"mua","x":36.7,"y":58.2,"mota":"Cửa hàng quần áo, phụ kiện và đồ gia dụng.","anh":""},
+{"ten":"Yody Hồng Lĩnh","diachi":"Phường Bắc Hồng, Hồng Lĩnh","xa":"~2 km","nhom":"mua","x":36.4,"y":58.5,"mota":"Cửa hàng thời trang cho cả gia đình.","anh":""},
+{"ten":"MediaMart Hồng Lĩnh","diachi":"Số 2 Trần Phú, Hồng Lĩnh","xa":"~2.5 km","nhom":"mua","x":35.2,"y":56.7,"mota":"Siêu thị điện máy, điện thoại và đồ gia dụng.","anh":""},
+{"ten":"Hồ Thiên Tượng","diachi":"Phường Bắc Hồng, Hà Tĩnh","xa":"~14 km","nhom":"choi","x":41.3,"y":47.5,"mota":"Hồ nước dưới chân núi Hồng Lĩnh, hợp để đi dạo và ngắm cảnh.","anh":""},
+{"ten":"Chùa Hương Tích","diachi":"Can Lộc, Hà Tĩnh","xa":"~20 km","nhom":"choi","x":57.9,"y":60.1,"mota":"Ngôi chùa cổ trên dãy núi Hồng Lĩnh, một trong những thắng cảnh nổi tiếng nhất Hà Tĩnh.","anh":""},
+{"ten":"Ngã ba Đồng Lộc","diachi":"Xã Đồng Lộc, Hà Tĩnh","xa":"~16 km","nhom":"choi","x":25.3,"y":76,"mota":"Khu di tích lịch sử tưởng niệm mười nữ thanh niên xung phong hy sinh năm 1968.","anh":""},
+{"ten":"Biển Thiên Cầm","diachi":"Thạch Hà","xa":"~55 km, 1 giờ 9 phút","nhom":"xa","x":84.2,"y":53.7,"mota":"Bãi biển nổi tiếng của Hà Tĩnh, hợp cho chuyến đi cuối tuần.","anh":""}
+]
+</script>
+<script>
+const $ = id => document.getElementById(id), data = JSON.parse($('data').textContent);
+const map = $('map'), card = $('card'), edit = location.protocol === 'file:';
+$('bar').hidden = !edit; map.classList.toggle('edit', edit);
+const img = map.querySelector('img');
+const fit = () => { if (img.naturalWidth) map.style.setProperty('--r', img.naturalWidth / img.naturalHeight);
+  map.style.setProperty('--bar', $('bar').offsetHeight + 'px'); };
+$('bar').firstElementChild.textContent = 'Kéo từng ghim đến đúng chỗ, rồi tải file về để thay file cũ.';
+img.onload = fit; fit(); addEventListener('resize', fit);
+const missing = () => { $('bar').hidden = false; $('bar').firstElementChild.textContent =
+  'Chưa thấy ảnh nền. Hãy đặt file map.png vào cùng thư mục với index.html.'; };
+img.onerror = missing; if (img.complete && !img.naturalWidth) missing();
+
+const NHOM = { an:'Ăn uống', cafe:'Cà phê/vui chơi', mua:'Mua sắm', choi:'Tham quan', xa:'Đi xa hơn' };
+function close() { card.hidden = true; document.querySelectorAll('.on').forEach(p => p.classList.remove('on')); }
+function open(d, pin) {
+  close(); pin.classList.add('on'); card.textContent = ''; card.style.setProperty('--c', `var(--${d.nhom})`);
+  const pic = document.createElement('div'), info = document.createElement('div'); pic.id = 'pic'; info.id = 'info'; card.append(pic, info);
+  const add = (tag, text) => { const e = document.createElement(tag); e.textContent = text; info.append(e); return e; };
+  const blank = () => pic.replaceChildren(document.createElement('i'));
+  if (d.anh) { const im = new Image(); im.alt = d.ten; im.onerror = blank; im.src = 'anh/' + d.anh; pic.append(im); } else blank();
+  add('b', d.ten); add('p', d.diachi + (d.xa ? ` (${d.xa})` : '')); if (d.mota) add('p', d.mota);
+  const a = add('a', 'Google Maps'); a.target = '_blank'; a.rel = 'noopener';
+  a.href = d.link || 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(d.ten + ', ' + d.diachi);
+  add('button', 'Đóng').onclick = close;
+  if (edit) {
+    add('button', 'Sửa').onclick = () => showForm(d);
+    add('button', 'Xóa ghim').onclick = () => {
+      if (!confirm(`Xóa ghim "${d.ten}"?`)) return;
+      data.splice(data.indexOf(d), 1); close(); draw(); say('Đã xóa ghim. Bấm Tải file đã căn để lưu.');
+    };
+  }
+  card.hidden = false; card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+const say = t => { $('bar').firstElementChild.textContent = t; };
+function showForm(d) {
+  close(); const f = $('form'), isNew = !d; f.textContent = '';
+  const v = d || { ten:'', diachi:'', xa:'', nhom:'an', x:50, y:50, mota:'', anh:'', link:'' }, el = {};
+  const field = (k, name, tag = 'input') => {
+    const l = document.createElement('label'); l.textContent = name; el[k] = document.createElement(tag);
+    if (k === 'nhom') Object.entries({ ...NHOM, cty:'Công ty' }).forEach(([a, b]) => el[k].add(new Option(b, a)));
+    el[k].value = v[k] || ''; l.append(el[k]); f.append(l);
+  };
+  field('ten', 'Tên địa điểm'); field('nhom', 'Nhóm', 'select'); field('diachi', 'Địa chỉ'); field('xa', 'Khoảng cách, ví dụ ~2 km');
+  field('mota', 'Mô tả ngắn'); field('link', 'Link Google Maps (có thể bỏ trống)'); field('anh', 'Tên file ảnh trong thư mục anh (có thể bỏ trống)');
+  el.ten.required = true; if (!v.nhom) el.nhom.value = 'an'; el.link.type = 'url';
+  const row = document.createElement('div'), ok = document.createElement('button'), no = document.createElement('button');
+  ok.textContent = isNew ? 'Tạo ghim' : 'Lưu thay đổi'; no.type = 'button'; no.textContent = 'Hủy'; no.onclick = () => { f.hidden = true; };
+  row.append(ok, no); f.append(row);
+  f.onsubmit = e => {
+    e.preventDefault(); Object.keys(el).forEach(k => { v[k] = el[k].value.trim(); });
+    if (isNew) data.push(v);
+    f.hidden = true; draw(); $('pins').children[data.indexOf(v)].classList.add('on');
+    say(isNew ? 'Ghim mới đang ở giữa bản đồ. Kéo ghim đến đúng chỗ, rồi bấm Tải file đã căn để lưu.' : 'Đã sửa. Bấm Tải file đã căn để lưu.');
+    map.scrollIntoView({ block: 'nearest' });
+  };
+  f.hidden = false; el.ten.focus(); f.scrollIntoView({ block: 'nearest' });
+}
+$('new').onclick = () => showForm();
+$('old').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; let n = 0;
+  try {
+    const old = JSON.parse(new DOMParser().parseFromString(await f.text(), 'text/html').getElementById('data').textContent);
+    data.forEach(d => { const o = old.find(o => o.ten === d.ten); if (o) { d.x = o.x; d.y = o.y; d.anh = o.anh || d.anh; d.mota = o.mota || d.mota; n++; } });
+    old.forEach(o => { if (!data.some(d => d.ten === o.ten)) { data.push(o); n++; } });
+  } catch {}
+  close(); draw();
+  $('bar').firstElementChild.textContent = n ? `Đã lấy vị trí của ${n} ghim. Bấm Tải file đã căn để lưu.` : 'File này không có vị trí ghim. Hãy chọn file index.html cũ.';
+  e.target.value = '';
+};
+const addPin = d => {
+  const p = document.createElement('button'); let start, moved = false;
+  p.className = 'pin'; p.title = d.ten; p.setAttribute('aria-label', d.ten);
+  p.style.setProperty('--c', `var(--${d.nhom})`);
+  const place = () => { p.style.left = d.x + '%'; p.style.top = d.y + '%'; };
+  place(); $('pins').append(p);
+  p.onclick = () => { if (!moved) open(d, p); moved = false; };
+  if (!edit) return;
+  p.onpointerdown = e => { start = { x: e.clientX, y: e.clientY, dx: d.x, dy: d.y }; moved = false; p.setPointerCapture(e.pointerId); };
+  p.onpointermove = e => {
+    if (!start) return;
+    const mx = e.clientX - start.x, my = e.clientY - start.y;
+    if (!moved && Math.hypot(mx, my) < 4) return;
+    moved = true; close();
+    const lim = v => Math.round(Math.max(0, Math.min(100, v)) * 10) / 10;
+    d.x = lim(start.dx + mx / map.clientWidth * 100); d.y = lim(start.dy + my / map.clientHeight * 100); place();
+  };
+  p.onpointerup = p.onpointercancel = () => { start = null; };
+};
+function draw() {
+$('pins').textContent = ''; $('list').textContent = ''; data.forEach(addPin);
+Object.entries(NHOM).forEach(([k, name]) => {
+  const box = document.createElement('section'), h = document.createElement('h2');
+  box.style.setProperty('--c', `var(--${k})`); h.textContent = name; box.append(h);
+  data.forEach((d, i) => {
+    if (d.nhom !== k) return;
+    const b = document.createElement('button'), t = document.createElement('b'), q = document.createElement('small');
+    t.textContent = d.ten; q.textContent = d.diachi + (d.xa ? ` (${d.xa})` : ''); b.append(t, q);
+    b.onclick = () => open(d, $('pins').children[i]); box.append(b);
+  });
+  $('list').append(box);
+});
+}
+draw();
+map.querySelector('img').onclick = close;
+addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+$('save').onclick = () => {
+  close(); const c = document.documentElement.cloneNode(true); c.querySelector('#form').textContent = ''; c.querySelector('#form').hidden = true;
+  c.querySelector('#pins').textContent = ''; c.querySelector('#list').textContent = ''; c.querySelector('#card').textContent = '';
+  c.querySelector('#card').removeAttribute('style'); c.querySelector('#bar').hidden = true;
+  c.querySelector('#map').removeAttribute('style');
+  c.querySelector('#data').textContent = '\n[\n' + data.map(d => JSON.stringify(d).replace(/</g, '\\u003c')).join(',\n') + '\n]\n';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['<!DOCTYPE html>\n' + c.outerHTML], { type: 'text/html' }));
+  a.download = 'index.html'; a.click();
+};
+</script>
+
+
+</body></html>
